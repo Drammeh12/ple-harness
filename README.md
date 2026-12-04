@@ -2,13 +2,15 @@
 
 Bash Lucent's entry for **Google - Agent Harness on Physical-Engineering's Last Exam** on Kaggle.
 
-A harness is the program that drives an AI model through a real engineering task: it gives the model tools (run code, read and write files, the task's own apps) and keeps it working until the deliverables are written. This one is built on Google's `custom-openai` sample from the [PLE kit](https://github.com/google-research/ple), with three additions aimed at how PLE grades work.
+A harness is the program that drives an AI model through a real engineering task: it gives the model tools (run code, read and write files, the task's own apps) and keeps it working until the deliverables are written. This one is built on Google's `custom-openai` sample from the [PLE kit](https://github.com/google-research/ple), with four additions aimed at how PLE grades work.
 
 ## What is different
 
 1. **An engineer's brief, written around the grading.** In PLE, breaking any hard constraint (safety, code compliance, feasibility) caps a design item at 0.4, and only a fully compliant design earns the objective part of the score. The system prompt tells the model to get every constraint right first, with a margin, then optimize. It also asks for numbers computed in code with explicit units, cited code clauses, and a complete first version of every file early.
 2. **A deliverable contract.** Early in each task the model calls `declare_deliverables` with the exact path of every file the task asks for, each hard constraint with its limit and source, and the objective.
 3. **A review gate before stopping.** When the model tries to finish, the harness checks every declared file inside the task container: it exists, is not empty, and really opens as its format (docx, xlsx and pptx are checked as real Office files, PDFs for a header and end marker, JSON and CSV by parsing). The results go back to the model with its own list of hard constraints to re-check in code. A second review runs only if a file is still missing or broken, and no review runs when too little time is left to act on it.
+
+4. **Eyes for drawings.** With `view_image`, the model sees a PDF page or an image as a picture and can zoom into a region, such as the title block or a dense detail, to read small dimensions, grid labels and callouts. Text extraction loses what a drawing says through position, and Google names misread drawing callouts as a common agent failure. Pages are rendered inside the task container with whatever it has (pdftoppm, PyMuPDF, pypdfium2, Pillow); only the newest 3 pictures stay in the conversation, to keep its cost down. It is offered to models that take images (Gemini and Claude).
 
 The gate only reads files the model itself declared. It never reads graders, reference files or `artifacts/`, as the competition rules require.
 
@@ -20,6 +22,7 @@ The gate only reads files the model itself declared. It never reads graders, ref
 | `serve.py` | Starts the WebSocket server |
 | `harness.py` | The agent: loop, tools, prompt, review gate |
 | `contract.py` | The deliverable contract and the in-container file check |
+| `vision.py` | The `view_image` tool: renders and zooms drawings for the model |
 | `taskbridge.py` | The kit's serve protocol, unchanged |
 | `test/` | Tests for the review gate: `python3 -m unittest test.test_gate -v` |
 | `local/gemini-proxy.yaml` | Local runs only: serves `gemini-3.8-flash` from a Google AI Studio key |
@@ -33,7 +36,7 @@ The gate only reads files the model itself declared. It never reads graders, ref
 
 ## Switches for experiments
 
-`PROMPT: "base"` restores the kit sample's prompt and removes `declare_deliverables`; `MAX_REVIEWS: "0"` turns the review gate off. Both together give the kit's `custom-openai` sample unchanged, the baseline for the ablations in `EXPERIMENTS.md`.
+`PROMPT: "base"` restores the kit sample's prompt and removes `declare_deliverables`; `MAX_REVIEWS: "0"` turns the review gate off; `VISION: "0"` removes `view_image`. Both together give the kit's `custom-openai` sample unchanged, the baseline for the ablations in `EXPERIMENTS.md`.
 
 ## Running the practice tasks
 

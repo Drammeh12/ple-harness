@@ -13,8 +13,9 @@ scores, token counts and costs feed the writeup's tables and figures. The final 
 | 4 | gpt-oss-120b | none | Does it help a second model family? (criterion 3) |
 | 5 | gpt-oss-120b | `PROMPT: "base"`, `MAX_REVIEWS: "0"` | Baseline on the second family |
 | 6 | gemini-3.8-flash | `MAX_REVIEWS: "1"` | One review versus two: the budget curve (criterion 4) |
+| 7 | gemini-3.8-flash | `VISION: "0"` | What seeing drawings adds, and what it costs in tokens |
 
-Runs 1 to 3 are the ablation ("we added X, and the dev score went from A to B", criterion 1). Runs 3 and 6, with
+Runs 1 to 3 and 7 are the ablation ("we added X, and the dev score went from A to B", criterion 1). Runs 3 and 6, with
 the token counts of every run, give the score-versus-cost plot and where it levels off (criterion 4). Failures from
 run 3 are sorted by cause (missing file, wrong format, broken hard constraint, wrong code clause, unit error,
 stopped early, timeout) for the failure-breakdown figure (criteria 1 and 2).

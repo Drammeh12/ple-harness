@@ -13,5 +13,7 @@ Changes from the sample:
   model may stop; PROMPT and MAX_REVIEWS switches for ablations.
 - contract.py (new): the deliverable contract and the in-container file check
   used by the review gate.
-- test/ (new): tests for the review gate.
+- vision.py (new): the view_image tool, which renders and zooms PDF pages and
+  images in the task container and shows them to the model.
+- test/ (new): tests for the review gate and view_image.
 - taskbridge.py is unchanged.

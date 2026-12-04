@@ -2,7 +2,7 @@
 import asyncio, os, subprocess, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-os.environ.setdefault("MODEL_NAME", "gpt-oss-120b")
+os.environ.setdefault("MODEL_NAME", "gemini-3.8-flash")
 os.environ.setdefault("OPENAI_API_KEY", "test")
 try:
   import openai  # noqa: F401
@@ -39,6 +39,10 @@ class FakeSession:
   async def exec(self, command, timeout_sec=120):
     p = subprocess.run(["bash", "-c", command], capture_output=True, text=True, cwd=self.workdir)
     return {"exit_code": p.returncode, "output": p.stdout + p.stderr}
+
+  async def read_file(self, path):
+    with open(os.path.join(self.workdir, path), "rb") as f:
+      return f.read()
 
 
 class GateTest(unittest.TestCase):
@@ -87,6 +91,56 @@ class GateTest(unittest.TestCase):
   def test_tool_is_offered(self):
     names = [t["function"]["name"] for t in serve.TOOLS]
     self.assertIn("declare_deliverables", names)
+
+
+def make_drawing(path):
+  """A two-page PDF 'drawing' with a small callout in the bottom-right corner."""
+  from reportlab.lib.pagesizes import A3, landscape
+  from reportlab.pdfgen import canvas
+  c = canvas.Canvas(path, pagesize=landscape(A3))
+  w, h = landscape(A3)
+  c.rect(40, 40, w - 80, h - 80)
+  c.line(100, h / 2, w - 100, h / 2)
+  c.drawString(w / 2, h / 2 + 8, "BEAM B1  W14x30")
+  c.setFont("Helvetica", 6)
+  c.drawString(w - 260, 60, "SHEET S-201  SCALE 1:50  DIM 7315 mm")
+  c.showPage()
+  c.drawString(100, 100, "page two")
+  c.save()
+
+
+@unittest.skipUnless(serve.VISION, "the model takes no pictures")
+class VisionTest(unittest.TestCase):
+
+  def setUp(self):
+    self.dir = tempfile.mkdtemp()
+    self.agent = serve.Agent(FakeSession(self.dir))
+
+  def test_pdf_page_region_and_errors(self):
+    try:
+      make_drawing(f"{self.dir}/S-201.pdf")
+    except ImportError:
+      self.skipTest("reportlab not installed")
+    out = asyncio.run(self.agent.run_tool("view_image", {"path": "S-201.pdf"}))
+    self.assertIn("Showing", out, out)
+    out = asyncio.run(self.agent.run_tool("view_image", {"path": "S-201.pdf", "page": 2, "region": [0.5, 0.5, 1, 1]}))
+    self.assertIn("region", out, out)
+    self.assertEqual(len(self.agent.pending_images), 2)
+    url = self.agent.pending_images[0]["content"][1]["image_url"]["url"]
+    self.assertTrue(url.startswith("data:image/png;base64,iVBOR"))
+    self.assertIn("error", asyncio.run(self.agent.run_tool("view_image", {"path": "nope.pdf"})))
+    self.assertIn("pages", asyncio.run(self.agent.run_tool("view_image", {"path": "S-201.pdf", "page": 9})) + "pages")
+
+  def test_old_pictures_leave_the_context(self):
+    import vision
+    msgs = [{"role": "system", "content": "s"}]
+    for i in range(5):
+      msgs.append(vision.image_message(f"/w/{i}.png", b"\x89PNG fake"))
+    self.assertEqual(vision.retire_old_images(msgs), 2)
+    self.assertEqual(sum(vision.is_image_message(m) for m in msgs), 3)
+    self.assertIn("/w/0.png", msgs[1]["content"])
+    # a picture counts as a fixed number of tokens, not its base64 length
+    self.assertLess(vision.estimate_chars(vision.image_message("x", b"0" * 3_000_000)), 10_000)
 
 
 class AblationTest(unittest.TestCase):

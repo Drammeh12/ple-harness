@@ -49,6 +49,7 @@ from typing import Any
 
 import contract
 import openai
+import vision
 import taskbridge
 
 MODEL = os.environ.get("MODEL_NAME", "")
@@ -159,6 +160,8 @@ container, so they are real files of that format.
 
 When the work is done, answer without calling a tool: a short summary of what you delivered (the path of each file) \
 and the key results. That answer is graded together with your files."""
+
+VISION_NOTE = ""  # set below when the model can see pictures
 
 # Ablations for the writeup: PROMPT=base restores the kit sample's prompt and drops declare_deliverables (set
 # MAX_REVIEWS=0 with it to get the kit's custom-openai sample unchanged); MAX_REVIEWS=0 turns the review gate off.
@@ -317,6 +320,32 @@ TOOLS.append(
 )
 if PROMPT == "base":
   TOOLS = [t for t in TOOLS if t["function"]["name"] != "declare_deliverables"]
+# view_image only for models that take pictures, and not in the kit-sample baseline
+VISION = PROMPT != "base" and vision.enabled(MODEL)
+if VISION:
+  VISION_NOTE = (
+      "\n\nYou can also look at drawings with view_image: read drawing sheets, details and markups as pictures, "
+      "and zoom into a region to read small dimensions, grid labels and callouts. Check values you take from a "
+      "drawing against any schedule or text that states them."
+  )
+  TOOLS.append(
+      tool(
+          "view_image",
+          vision.TOOL_DESCRIPTION,
+          ["path"],
+          path={"type": "string", "description": "A PDF or image file in the container."},
+          page={"type": "integer", "description": "PDF page number, from 1 (default 1)."},
+          region={
+              "type": "array",
+              "items": {"type": "number"},
+              "description": (
+                  "Optional zoom: [x0, y0, x1, y1] as fractions of the page"
+                  " width and height, e.g. [0.5, 0.5, 1, 1] for the bottom-right"
+                  " quarter, where title blocks usually are."
+              ),
+          },
+      )
+  )
 MCP_TOOLS = [
     tool(
         "mcp_find",
@@ -903,6 +932,9 @@ class Agent:
     # the deliverable contract the model declared, and how many reviews ran
     self.contract: dict[str, list[str]] = {}
     self.reviews = 0
+    # pictures from view_image, sent after this turn's tool results
+    self.pending_images: list[dict[str, Any]] = []
+    self.image_count = 0
 
   async def gate(self) -> str | None:
     """Returns a review message if the run should not stop yet, else None.
@@ -953,7 +985,7 @@ class Agent:
     self.messages = [
         {
             "role": "system",
-            "content": (BASE_SYSTEM if PROMPT == "base" else SYSTEM).format(
+            "content": (BASE_SYSTEM if PROMPT == "base" else SYSTEM + VISION_NOTE).format(
                 workdir=self.session.workdir,
                 mcp=mcp,
                 minutes=int(left / 60) if left else "unlimited",
@@ -1033,6 +1065,11 @@ class Agent:
       left = self.session.time_left()
       if left is not None:
         self.messages[-1]["content"] += f"\n[{int(left // 60)} minutes left]"
+      if self.pending_images:
+        # pictures go in a user message after every tool result of the turn
+        self.messages.extend(self.pending_images)
+        self.pending_images = []
+        vision.retire_old_images(self.messages)
       if self.prompt_tokens > self.compact_at():
         await self.compact()
 
@@ -1421,13 +1458,7 @@ class Agent:
     Returns:
       Estimated number of tokens in `self.messages`.
     """
-    return (
-        sum(
-            len(json.dumps({k: v for k, v in m.items() if k != "output_items"}))
-            for m in self.messages
-        )
-        // 4
-    )
+    return sum(vision.estimate_chars(m) for m in self.messages) // 4
 
   async def stream(
       self,
@@ -1640,6 +1671,8 @@ class Agent:
         return clip(await server.call(t["name"], args))
       if name == "mcp_find":
         return self.find_mcp(str(args.get("query", "")))
+      if name == "view_image" and VISION:
+        return await self.view_image(args)
       if name == "declare_deliverables":
         self.contract = contract.merge(self.contract, contract.normalize(args))
         return (
@@ -1669,6 +1702,33 @@ class Agent:
         RuntimeError,
     ) as exc:
       return f"error: {type(exc).__name__}: {exc}"
+
+  async def view_image(self, args: dict[str, Any]) -> str:
+    """Renders a PDF page or image in the container and queues it for the model."""
+    src = self.path(str(args.get("path", "")))
+    page, dpi, region = vision.clean_args(args)
+    self.image_count += 1
+    out = f"/tmp/.harness-view/{self.image_count}.png"
+    result = await self.session.exec(vision.command(src, page, dpi, region, out), timeout_sec=150)
+    st = vision.status(str(result.get("output", "")))
+    if not st.get("ok"):
+      return f"error: {st.get('why')}"
+    data = await self.session.read_file(st["path"])
+    if len(data) > vision.MAX_IMAGE_BYTES:
+      return (
+          f"error: the picture is {len(data) // 1000} kB, too large to show;"
+          " view a smaller region"
+      )
+    label = f"{src}" + (f" page {page}" if src.lower().endswith(".pdf") else "")
+    if region:
+      label += f", region {region}"
+    self.pending_images.append(vision.image_message(label, data, st["path"]))
+    size = st.get("size")
+    return (
+        f"Showing {label}"
+        + (f" ({size[0]}x{size[1]} px)" if size else "")
+        + ". The picture follows the tool results."
+    )
 
   def path(self, path: str) -> str:
     """Resolves `path` relative to `self.session.workdir` if not absolute.
