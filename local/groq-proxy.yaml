@@ -1,0 +1,14 @@
+# Local runs only: serves `gpt-oss-120b` from Groq, for the second model family the
+# writeup compares (rubric criterion 3). Never part of the entry's build.
+#   export GROQ_API_KEY=...            (in your shell, never in this repository)
+#   export MODEL_PROXY_KEY=$(openssl rand -hex 24)
+#   uv run --no-project --python 3.11 --with 'litellm[proxy]==1.90.0' litellm \
+#     --config local/groq-proxy.yaml --host 0.0.0.0 --port 4001
+model_list:
+  - {model_name: gpt-oss-120b, litellm_params: {model: groq/openai/gpt-oss-120b, api_key: os.environ/GROQ_API_KEY}}
+litellm_settings:
+  drop_params: true
+  num_retries: 3
+  request_timeout: 1800
+general_settings:
+  master_key: os.environ/MODEL_PROXY_KEY

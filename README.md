@@ -17,16 +17,23 @@ The gate only reads files the model itself declared. It never reads graders, ref
 | File | What it is |
 |---|---|
 | `submission.yaml` | Entry name, model, install and start commands |
-| `serve.py` | The harness (WebSocket server, agent loop, tools) |
+| `serve.py` | Starts the WebSocket server |
+| `harness.py` | The agent: loop, tools, prompt, review gate |
 | `contract.py` | The deliverable contract and the in-container file check |
 | `taskbridge.py` | The kit's serve protocol, unchanged |
 | `test/` | Tests for the review gate: `python3 -m unittest test.test_gate -v` |
 | `local/gemini-proxy.yaml` | Local runs only: serves `gemini-3.8-flash` from a Google AI Studio key |
+| `local/groq-proxy.yaml` | Local runs only: serves `gpt-oss-120b` from Groq, the second model family |
+| `EXPERIMENTS.md` | The runs behind the writeup |
 | `artifacts/` | Added after the practice run: what the harness produced on the 29 dev tasks |
 
 ## Model
 
 `model_api` is `google-cloud/gemini-3.8-flash`. Stage 2 ranks entries on score and cost together, and an entry needs a mean score of at least 0.138 to win a prize. In the PLE paper, the open-weight models that cost under $0.20 a task scored under 7%, below that bar, while Gemini 3.8 Flash scored 26.4% in Google's own harness at a fraction of the top models' cost. The harness speaks the OpenAI Chat Completions API, so trying another sponsored model (for example `claude-opus-5-5` or `gemini-4-argon`) is a one-line change in `submission.yaml`; the artifacts must then be generated again with that model.
+
+## Switches for experiments
+
+`PROMPT: "base"` restores the kit sample's prompt and removes `declare_deliverables`; `MAX_REVIEWS: "0"` turns the review gate off. Both together give the kit's `custom-openai` sample unchanged, the baseline for the ablations in `EXPERIMENTS.md`.
 
 ## Running the practice tasks
 

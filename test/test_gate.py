@@ -21,7 +21,7 @@ except ModuleNotFoundError:  # only the gate is tested here: stand-ins are enoug
     sys.modules.setdefault(name, types.ModuleType(name))
   sys.modules["websockets.asyncio.server"].serve = lambda *a, **k: None
   sys.modules["websockets.exceptions"].ConnectionClosed = type("ConnectionClosed", (Exception,), {})
-import serve  # noqa: E402
+import harness as serve  # noqa: E402
 
 
 class FakeSession:
@@ -87,6 +87,32 @@ class GateTest(unittest.TestCase):
   def test_tool_is_offered(self):
     names = [t["function"]["name"] for t in serve.TOOLS]
     self.assertIn("declare_deliverables", names)
+
+
+class AblationTest(unittest.TestCase):
+
+  def test_base_prompt_drops_the_tool_and_the_gate(self):
+    code = (
+        "import sys; sys.argv=['t']; sys.path.insert(0, 'test');"
+        "import test_gate as t; s = t.serve;"
+        "names = [x['function']['name'] for x in s.TOOLS];"
+        "assert 'declare_deliverables' not in names, names;"
+        "import asyncio, tempfile;"
+        "a = s.Agent(t.FakeSession(tempfile.mkdtemp()));"
+        "assert asyncio.run(a.gate()) is None; print('ok')"
+    )
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    p = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True,
+                       env={**os.environ, "PROMPT": "base"})
+    self.assertEqual(p.stdout.strip(), "ok", p.stderr[-800:])
+
+  def test_reviews_off(self):
+    serve.MAX_REVIEWS, old = 0, serve.MAX_REVIEWS
+    try:
+      agent = serve.Agent(FakeSession(tempfile.mkdtemp()))
+      self.assertIsNone(asyncio.run(agent.gate()))
+    finally:
+      serve.MAX_REVIEWS = old
 
 
 if __name__ == "__main__":

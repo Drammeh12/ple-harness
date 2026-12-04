@@ -7,10 +7,10 @@ This harness is based on the `custom-openai` sample submission and on
 licensed under the Apache License, Version 2.0.
 
 Changes from the sample:
-- serve.py: a new system prompt for engineering work, written around how PLE
+- serve.py and harness.py (the sample's serve.py, split in two): a new system prompt for engineering work, written around how PLE
   tasks are graded (every hard constraint first, then the design objective);
   the `declare_deliverables` tool; and a review gate that runs before the
-  model may stop.
+  model may stop; PROMPT and MAX_REVIEWS switches for ablations.
 - contract.py (new): the deliverable contract and the in-container file check
   used by the review gate.
 - test/ (new): tests for the review gate.
