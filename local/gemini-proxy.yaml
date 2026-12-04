@@ -1,0 +1,14 @@
+# Local runs only: serves the name `gemini-3.8-flash` from a Google AI Studio key, so
+# eval/run.py can run this entry without a Google Cloud project. Never part of the build.
+#   export GEMINI_API_KEY=...          (in your shell, never in this repository)
+#   export MODEL_PROXY_KEY=$(openssl rand -hex 24)
+#   uv run --no-project --python 3.11 --with 'litellm[proxy]==1.90.0' litellm \
+#     --config local/gemini-proxy.yaml --host 0.0.0.0 --port 4000
+model_list:
+  - {model_name: gemini-3.8-flash, litellm_params: {model: gemini/gemini-3.8-flash, api_key: os.environ/GEMINI_API_KEY}}
+litellm_settings:
+  drop_params: true
+  num_retries: 3
+  request_timeout: 1800
+general_settings:
+  master_key: os.environ/MODEL_PROXY_KEY
