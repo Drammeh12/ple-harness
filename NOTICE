@@ -1,0 +1,17 @@
+Bash Lucent PLE harness
+Copyright 2026 Drammeh Saleem Bashir
+
+This harness is based on the `custom-openai` sample submission and on
+`taskbridge.py` from Google's PLE Competition Kit
+(https://github.com/google-research/ple), Copyright 2026 Google LLC,
+licensed under the Apache License, Version 2.0.
+
+Changes from the sample:
+- serve.py: a new system prompt for engineering work, written around how PLE
+  tasks are graded (every hard constraint first, then the design objective);
+  the `declare_deliverables` tool; and a review gate that runs before the
+  model may stop.
+- contract.py (new): the deliverable contract and the in-container file check
+  used by the review gate.
+- test/ (new): tests for the review gate.
+- taskbridge.py is unchanged.

@@ -1,0 +1,51 @@
+# Bash Lucent PLE harness
+
+Bash Lucent's entry for **Google - Agent Harness on Physical-Engineering's Last Exam** on Kaggle.
+
+A harness is the program that drives an AI model through a real engineering task: it gives the model tools (run code, read and write files, the task's own apps) and keeps it working until the deliverables are written. This one is built on Google's `custom-openai` sample from the [PLE kit](https://github.com/google-research/ple), with three additions aimed at how PLE grades work.
+
+## What is different
+
+1. **An engineer's brief, written around the grading.** In PLE, breaking any hard constraint (safety, code compliance, feasibility) caps a design item at 0.4, and only a fully compliant design earns the objective part of the score. The system prompt tells the model to get every constraint right first, with a margin, then optimize. It also asks for numbers computed in code with explicit units, cited code clauses, and a complete first version of every file early.
+2. **A deliverable contract.** Early in each task the model calls `declare_deliverables` with the exact path of every file the task asks for, each hard constraint with its limit and source, and the objective.
+3. **A review gate before stopping.** When the model tries to finish, the harness checks every declared file inside the task container: it exists, is not empty, and really opens as its format (docx, xlsx and pptx are checked as real Office files, PDFs for a header and end marker, JSON and CSV by parsing). The results go back to the model with its own list of hard constraints to re-check in code. A second review runs only if a file is still missing or broken, and no review runs when too little time is left to act on it.
+
+The gate only reads files the model itself declared. It never reads graders, reference files or `artifacts/`, as the competition rules require.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `submission.yaml` | Entry name, model, install and start commands |
+| `serve.py` | The harness (WebSocket server, agent loop, tools) |
+| `contract.py` | The deliverable contract and the in-container file check |
+| `taskbridge.py` | The kit's serve protocol, unchanged |
+| `test/` | Tests for the review gate: `python3 -m unittest test.test_gate -v` |
+| `local/groq-proxy.yaml` | Local runs only: serves `gpt-oss-120b` from Groq |
+| `artifacts/` | Added after the practice run: what the harness produced on the 29 dev tasks |
+
+## Model
+
+`model_api` is `google-cloud/gpt-oss-120b`: a low-cost model, because Stage 2 ranks entries on both score and cost. The harness speaks the OpenAI Chat Completions API, so switching to another sponsored model is a one-line change in `submission.yaml`. The artifacts must then be generated again with that model.
+
+## Running the practice tasks
+
+You need a machine with Docker, about 30 GB of free disk, and ideally 16 GB of memory or more (each task needs 4 to 12 GB for itself, plus 4 GB for the harness). Then, from a clone of the PLE kit:
+
+```bash
+uv tool install harbor==0.20.0 --with websockets
+export HF_TOKEN=<Hugging Face read token, after accepting the dataset's terms>
+
+# the model: Google Cloud (kit/model_proxy/start.sh) or Groq (this repo's local/groq-proxy.yaml)
+export MODEL_PROXY_URL=http://localhost:4000 MODEL_PROXY_KEY=<the key the proxy was started with>
+
+uv run python -m kit check ../ple-harness        # must end with "ready to submit"
+uv run python eval/run.py ../ple-harness         # runs and scores the dev set, writes artifacts/
+uv run python -m kit artifacts ../ple-harness    # checks the artifacts
+```
+
+Keep every key in your shell or in an env file outside this repository. The entry itself holds no keys.
+
+## License
+
+Apache License 2.0. See `LICENSE` and `NOTICE`.
